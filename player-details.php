@@ -8,7 +8,7 @@ if ($playerId === false || $playerId === null) {
     exit('Choose a valid player.');
 }
 
-// Player info and this season's stats (stats can be empty if he hasn't played yet)
+// Player info and this season's stats
 $stmt = $pdo->prepare('SELECT players.*, player_stats.games_played, player_stats.ppg, player_stats.rpg, player_stats.apg
     FROM players
     LEFT JOIN player_stats ON players.player_id = player_stats.player_id
