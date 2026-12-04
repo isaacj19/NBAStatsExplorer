@@ -1,37 +1,75 @@
-<?php require_once 'header.php'; ?>
+<?php
+require_once __DIR__ . '/includes/init.php';
 
-<div style="text-align: center; padding: 2rem 0;">
-    <h1>Welcome to NBA Stats Explorer</h1>
-    <p style="font-size: 1.2rem; max-width: 600px; margin: 0 auto; color: #475569;">
-        Democratizing access to NBA statistics, custom player watchlists, and saved head-to-head comparisons.
-    </p>
-    <div style="margin-top: 2rem;">
+$season = current_season();
+
+// League leaders for the current season (players JOIN player_stats JOIN teams).
+$leaders = [];
+foreach (['ppg', 'rpg', 'apg'] as $m) {
+    $st = db()->prepare(
+        "SELECT p.player_id, p.first_name || ' ' || p.last_name AS name, t.abbreviation, s.$m AS value
+         FROM player_stats s
+         JOIN players p ON p.player_id = s.player_id
+         LEFT JOIN teams t ON t.team_id = p.team_id
+         WHERE s.season_id = ? AND s.games_played >= 5
+         ORDER BY s.$m DESC LIMIT 5"
+    );
+    $st->execute([$season['season_id']]);
+    $leaders[$m] = $st->fetchAll();
+}
+
+$mine = null;
+if (is_logged_in()) {
+    $st = db()->prepare(
+        'SELECT (SELECT COUNT(*) FROM watchlists WHERE user_id = :u) AS watchlists,
+                (SELECT COUNT(*) FROM comparisons WHERE user_id = :u) AS comparisons,
+                (SELECT COUNT(*) FROM scouting_notes WHERE user_id = :u) AS notes,
+                (SELECT COUNT(*) FROM reports WHERE user_id = :u) AS reports'
+    );
+    $st->execute([':u' => current_user_id()]);
+    $mine = $st->fetch();
+}
+
+page_header('Home');
+?>
+<section class="hero">
+    <h1>NBA Stats Explorer</h1>
+    <p>Search players and teams, track the players you follow, and compare stats for the <?= e($season['label']) ?> season.</p>
+    <div class="actions" style="justify-content:center">
         <?php if (!is_logged_in()): ?>
-            <a href="login.php" class="btn btn-primary" style="padding: 0.75rem 1.5rem;">Sign In to Get Started</a>
+            <a href="<?= e(url('user/login.php')) ?>" class="btn btn-primary">Sign In to Get Started</a>
+            <a href="<?= e(url('user/register.php')) ?>" class="btn btn-secondary">Create an Account</a>
         <?php else: ?>
-            <a href="watchlists.php" class="btn btn-primary">Manage Watchlists</a>
-            <a href="comparisons.php" class="btn btn-secondary">Saved Comparisons</a>
+            <a href="<?= e(url('game/index.php')) ?>" class="btn btn-danger">Play the Starting Five Challenge</a>
+            <a href="<?= e(url('players/index.php')) ?>" class="btn btn-secondary">Search Players</a>
         <?php endif; ?>
     </div>
-</div>
+</section>
 
-<h2>Live NBA API Data Sample</h2>
+<?php if ($mine): ?>
+<div class="stat-tiles">
+    <a class="stat-tile" href="<?= e(url('watchlists/index.php')) ?>"><div class="value"><?= (int) $mine['watchlists'] ?></div><div class="label">My Watchlists</div></a>
+    <a class="stat-tile" href="<?= e(url('comparisons/index.php')) ?>"><div class="value"><?= (int) $mine['comparisons'] ?></div><div class="label">My Comparisons</div></a>
+    <a class="stat-tile" href="<?= e(url('notes/index.php')) ?>"><div class="value"><?= (int) $mine['notes'] ?></div><div class="label">My Scouting Notes</div></a>
+    <a class="stat-tile" href="<?= e(url('reports/index.php')) ?>"><div class="value"><?= (int) $mine['reports'] ?></div><div class="label">My Reports</div></a>
+</div>
+<?php endif; ?>
+
+<h2 class="mt"><?= e($season['label']) ?> League Leaders</h2>
+<p class="muted small">Minimum 5 games played. Data refreshed <?= e(last_refresh()) ?>.</p>
 <div class="card-grid">
-    <div class="card">
-        <h3>LeBron James</h3>
-        <p><strong>Team:</strong> L.A. Lakers</p>
-        <p><strong>PPG:</strong> 24.8 | <strong>APG:</strong> 8.3 | <strong>RPG:</strong> 7.2</p>
-    </div>
-    <div class="card">
-        <h3>Stephen Curry</h3>
-        <p><strong>Team:</strong> Golden State Warriors</p>
-        <p><strong>PPG:</strong> 26.4 | <strong>APG:</strong> 5.1 | <strong>RPG:</strong> 4.5</p>
-    </div>
-    <div class="card">
-        <h3>Nikola Jokic</h3>
-        <p><strong>Team:</strong> Denver Nuggets</p>
-        <p><strong>PPG:</strong> 29.7 | <strong>APG:</strong> 10.1 | <strong>RPG:</strong> 13.4</p>
-    </div>
+    <?php foreach ($leaders as $m => $rows): ?>
+        <div class="card">
+            <h3><?= e(MEASURES[$m]['label']) ?></h3>
+            <table class="data">
+                <?php foreach ($rows as $i => $r): ?>
+                    <tr>
+                        <td><?= $i + 1 ?>. <?= player_link((int) $r['player_id'], $r['name']) ?> <span class="muted small"><?= e($r['abbreviation']) ?></span></td>
+                        <td class="num"><?= fmt_measure($m, $r['value']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </table>
+        </div>
+    <?php endforeach; ?>
 </div>
-
-<?php require_once 'footer.php'; ?>
+<?php page_footer(); ?>
