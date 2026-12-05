@@ -73,7 +73,7 @@ function season_exists(?int $id): bool
 
 function all_teams(): array
 {
-    return db()->query('SELECT team_id, name, abbreviation FROM teams ORDER BY name')->fetchAll();
+    return db()->query('SELECT team_id, name, abbreviation FROM teams WHERE is_active = 1 ORDER BY name')->fetchAll();
 }
 
 function team_exists(?int $id): bool

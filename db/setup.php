@@ -18,65 +18,23 @@ require_once APP_ROOT . '/db/connection.php';
 require_once APP_ROOT . '/helper/functions.php';
 require_once APP_ROOT . '/helper/stats.php';
 require_once APP_ROOT . '/helper/game.php';
+require_once __DIR__ . '/import_lib.php';
 
 $pdo = db();
 $pdo->exec(file_get_contents(__DIR__ . '/schema.sql'));
 mt_srand(6465); // same demo data on every run
-
-function read_csv(string $file): array
-{
-    $rows = array_map('str_getcsv', file(__DIR__ . '/data/' . $file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES));
-    $head = array_shift($rows);
-    return array_map(fn($r) => array_combine($head, array_map(fn($v) => $v === '' ? null : $v, $r)), $rows);
-}
-
-function insert_rows(PDO $pdo, string $table, array $rows): int
-{
-    if (!$rows) {
-        return 0;
-    }
-    $cols = array_keys($rows[0]);
-    $st = $pdo->prepare("INSERT INTO $table (" . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')');
-    foreach ($rows as $r) {
-        $st->execute(array_values($r));
-    }
-    return count($rows);
-}
 
 function ago(int $maxDays): string
 {
     return gmdate('Y-m-d H:i:s', time() - mt_rand(3600, $maxDays * 86400));
 }
 
+// ---------- Reference data: same loader as db/import.php (runs in its own transaction) ----------
+run_import($pdo, 'Database rebuilt by db/setup.php from db/data CSV files.');
+
+// ---------- Demo user content ----------
 $pdo->beginTransaction();
-
-// ---------- Reference data (the "import") ----------
-$started = gmdate('Y-m-d H:i:s');
-$count = 0;
-$count += insert_rows($pdo, 'teams', read_csv('teams.csv'));
-$count += insert_rows($pdo, 'seasons', [
-    ['season_id' => 1, 'label' => '2024-25', 'start_date' => '2024-10-22', 'end_date' => '2025-04-13', 'is_current' => 0],
-    ['season_id' => 2, 'label' => '2025-26', 'start_date' => '2025-10-21', 'end_date' => '2026-04-12', 'is_current' => 0],
-    ['season_id' => 3, 'label' => '2026-27', 'start_date' => '2026-10-20', 'end_date' => '2027-04-11', 'is_current' => 1],
-]);
-$count += insert_rows($pdo, 'players', read_csv('players.csv'));
-$stats = array_map(fn($r) => ['season_id' => 3] + $r, read_csv('player_stats_2026-27.csv'));
-$count += insert_rows($pdo, 'player_stats', $stats);
 $teamIds = $pdo->query('SELECT abbreviation, team_id FROM teams')->fetchAll(PDO::FETCH_KEY_PAIR);
-$teamStats = array_map(fn($r) => ['team_id' => $teamIds[$r['abbreviation']], 'season_id' => 3, 'wins' => $r['wins'], 'losses' => $r['losses']], read_csv('team_stats_2026-27.csv'));
-$count += insert_rows($pdo, 'team_stats', $teamStats);
-
-$runs = [
-    ['2026-11-13 09:00:00', 'success', 512, 'Players and per-game stats refreshed from NBA.com.'],
-    ['2026-11-20 09:00:00', 'failed', 0, 'NBA.com request timed out; existing data kept.'],
-    ['2026-11-20 09:30:00', 'success', 518, 'Retry succeeded.'],
-    ['2026-11-27 09:00:00', 'success', 1015, 'Players, per-game stats and standings refreshed.'],
-];
-$st = $pdo->prepare('INSERT INTO import_runs (started_at, finished_at, status, rows_updated, message) VALUES (?, ?, ?, ?, ?)');
-foreach ($runs as [$t, $status, $rows, $msg]) {
-    $st->execute([$t, date('Y-m-d H:i:s', strtotime($t) + 240), $status, $rows, $msg]);
-}
-$st->execute([$started, gmdate('Y-m-d H:i:s'), 'success', $count, 'Database rebuilt by db/setup.php from db/data CSV files.']);
 
 // ---------- Users ----------
 $admins = ['admin', 'commissioner'];
@@ -94,6 +52,11 @@ foreach ($users as $i => $u) {
     $userIds[] = (int) $pdo->lastInsertId();
 }
 $activeUsers = array_slice($userIds, 0, -1);
+
+// Required test accounts for grading (one per role). Passwords are set by the course, so they skip
+// the site's password rules; a password changed through the site must meet those rules.
+$st->execute(['bsmith', password_hash('mysecret', PASSWORD_DEFAULT), 'admin', 1, ago(30), null]);
+$st->execute(['pjones', password_hash('acrobat', PASSWORD_DEFAULT), 'user', 1, ago(30), null]);
 
 // Players with current stats, best first, so demo content features real rotation players.
 $good = $pdo->query('SELECT p.player_id, p.team_id, p.first_name || \' \' || p.last_name AS name FROM players p JOIN player_stats s USING (player_id)
@@ -246,4 +209,5 @@ $pdo->commit();
 foreach ($pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")->fetchAll(PDO::FETCH_COLUMN) as $t) {
     printf("%-22s %5d rows\n", $t, $pdo->query("SELECT COUNT(*) FROM $t")->fetchColumn());
 }
-echo "\nDemo logins: admin / AdminPass123 (admin), hoopsfan23 / Password123 (user)\n";
+echo "\nTest logins: bsmith / mysecret (admin), pjones / acrobat (user)\n";
+echo "Demo logins: admin / AdminPass123 (admin), hoopsfan23 / Password123 (user)\n";

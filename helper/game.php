@@ -101,7 +101,7 @@ function generate_targets(array $roster, string $difficulty): ?array
 function start_round(int $userId, string $difficulty): ?int
 {
     $season = current_season();
-    $teamIds = db()->query('SELECT team_id FROM teams ORDER BY RANDOM()')->fetchAll(PDO::FETCH_COLUMN);
+    $teamIds = db()->query('SELECT team_id FROM teams WHERE is_active = 1 ORDER BY RANDOM()')->fetchAll(PDO::FETCH_COLUMN);
     foreach ($teamIds as $teamId) {
         $targets = generate_targets(game_roster((int) $teamId, (int) $season['season_id']), $difficulty);
         if ($targets) {

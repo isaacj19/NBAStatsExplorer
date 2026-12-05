@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS teams (
     city         TEXT NOT NULL,
     conference   TEXT NOT NULL CHECK (conference IN ('East', 'West')),
     division     TEXT NOT NULL,
-    arena        TEXT
+    arena        TEXT,
+    is_active    INTEGER NOT NULL DEFAULT 1   -- 0 = no longer in the league (kept for saved notes and game history)
 );
 
 CREATE TABLE IF NOT EXISTS seasons (
