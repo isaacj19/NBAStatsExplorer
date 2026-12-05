@@ -1,0 +1,193 @@
+<?php
+// Rebuilds db/nba.db from scratch: schema, NBA reference data (CSV files in db/data) and demo user content.
+// Run from the project root:  php db/setup.php
+// WARNING: this deletes all existing users, watchlists, comparisons, notes, reports and game rounds.
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Run this script from the command line.');
+}
+
+define('APP_ROOT', dirname(__DIR__));
+date_default_timezone_set('America/Denver');
+$dbFile = __DIR__ . '/nba.db';
+if (file_exists($dbFile)) {
+    unlink($dbFile);
+}
+require_once APP_ROOT . '/db/connection.php';
+require_once APP_ROOT . '/helper/functions.php';
+require_once APP_ROOT . '/helper/stats.php';
+require_once APP_ROOT . '/helper/game.php';
+require_once __DIR__ . '/import_lib.php';
+
+$pdo = db();
+$pdo->exec(file_get_contents(__DIR__ . '/schema.sql'));
+mt_srand(6465); // same demo data on every run
+
+function ago(int $maxDays): string
+{
+    return gmdate('Y-m-d H:i:s', time() - mt_rand(3600, $maxDays * 86400));
+}
+
+// ---------- Reference data: same loader as db/import.php (runs in its own transaction) ----------
+run_import($pdo, 'Database rebuilt by db/setup.php from db/data CSV files.');
+
+// ---------- Demo user content ----------
+$pdo->beginTransaction();
+$teamIds = $pdo->query('SELECT abbreviation, team_id FROM teams')->fetchAll(PDO::FETCH_KEY_PAIR);
+
+// ---------- Users ----------
+$admins = ['admin', 'commissioner'];
+$users = ['hoopsfan23', 'statgeek', 'fantasy_guru', 'courtvision', 'buckets_bri', 'dimes_dan', 'glassclean', 'rim_protector',
+    'nightly_dub', 'boxscore_bea', 'pickandroll', 'fastbreak_fin', 'corner_three', 'sixth_man', 'triple_dbl', 'zone_defense',
+    'paint_beast', 'clutch_kay'];
+$userIds = [];
+$st = $pdo->prepare('INSERT INTO users (username, password_hash, role, is_active, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?)');
+foreach ($admins as $u) {
+    $st->execute([$u, password_hash('AdminPass123', PASSWORD_DEFAULT), 'admin', 1, ago(60), ago(3)]);
+}
+foreach ($users as $i => $u) {
+    $active = $i === count($users) - 1 ? 0 : 1; // one deactivated account to demo admin tools
+    $st->execute([$u, password_hash('Password123', PASSWORD_DEFAULT), 'user', $active, ago(50), ago(10)]);
+    $userIds[] = (int) $pdo->lastInsertId();
+}
+$activeUsers = array_slice($userIds, 0, -1);
+
+// Required test accounts for grading (one per role). Passwords are set by the course, so they skip
+// the site's password rules; a password changed through the site must meet those rules.
+$st->execute(['bsmith', password_hash('mysecret', PASSWORD_DEFAULT), 'admin', 1, ago(30), null]);
+$st->execute(['pjones', password_hash('acrobat', PASSWORD_DEFAULT), 'user', 1, ago(30), null]);
+
+// Players with current stats, best first, so demo content features real rotation players.
+$good = $pdo->query('SELECT p.player_id, p.team_id, p.first_name || \' \' || p.last_name AS name FROM players p JOIN player_stats s USING (player_id)
+                     WHERE s.games_played >= 5 ORDER BY s.ppg DESC LIMIT 200')->fetchAll();
+function pick_players(array $pool, int $n): array
+{
+    $keys = (array) array_rand($pool, $n);
+    return array_map(fn($k) => (int) $pool[$k]['player_id'], $keys);
+}
+
+// ---------- Watchlists ----------
+$wlNames = ['Fantasy Keepers', 'Trade Targets', 'Rookies to Watch', 'All-Star Ballot', 'Sleepers', 'Breakout Candidates',
+    'Bench Scoring', 'Rim Protectors', 'Three-Point Specialists', 'MVP Race', 'Defensive Anchors', 'Waiver Wire Adds',
+    'Playmakers', 'Glass Cleaners', 'Contract Year Players', 'Injury Returns', 'Hometown Heroes', 'Dynasty Core',
+    'Must-Watch Players', 'Second-Year Leaps', 'Veteran Leaders', 'Sixth Man Race'];
+$wl = $pdo->prepare('INSERT INTO watchlists (user_id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+$wlp = $pdo->prepare('INSERT INTO watchlist_players (watchlist_id, player_id) VALUES (?, ?)');
+foreach ($wlNames as $i => $name) {
+    $created = ago(40);
+    $wl->execute([$activeUsers[$i % count($activeUsers)], $name, "Players I'm tracking for " . strtolower($name) . '.', $created, $created]);
+    $id = (int) $pdo->lastInsertId();
+    foreach (pick_players($good, mt_rand(3, 6)) as $pid) {
+        $wlp->execute([$id, $pid]);
+    }
+}
+
+// ---------- Comparisons ----------
+$cmpTitles = ['MVP Candidates Head-to-Head', 'Best Point Guards', 'Big Man Battle', 'Rookie Showdown', 'Wing Scorers',
+    'Defensive Player of the Year Race', 'Sixth Man Debate', 'Fantasy Draft Tiebreaker', 'Shooting Splits', 'Playmaking Duel',
+    'Rebounding Kings', 'Two-Way Wings', 'Trade Deadline Targets', 'Old Guard vs New', 'Rim Protection', 'Scoring Title Race',
+    'Free Throw Masters', 'Floor Generals', 'Glass and Blocks', 'Efficiency Check'];
+$measureSets = [['ppg', 'rpg', 'apg'], ['ppg', 'fg_pct', 'fg3_pct', 'ft_pct'], ['rpg', 'bpg', 'spg'], ['apg', 'tov', 'minutes'], ['ppg', 'apg', 'spg', 'games_played']];
+$c = $pdo->prepare('INSERT INTO comparisons (user_id, season_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+$cp = $pdo->prepare('INSERT INTO comparison_players (comparison_id, player_id) VALUES (?, ?)');
+$cm = $pdo->prepare('INSERT INTO comparison_measures (comparison_id, measure_code) VALUES (?, ?)');
+foreach ($cmpTitles as $i => $title) {
+    $created = ago(35);
+    $c->execute([$activeUsers[($i * 3) % count($activeUsers)], $i % 7 === 6 ? 2 : 3, $title, $created, $created]);
+    $id = (int) $pdo->lastInsertId();
+    foreach (pick_players(array_slice($good, 0, 80), mt_rand(2, 4)) as $pid) {
+        $cp->execute([$id, $pid]);
+    }
+    foreach ($measureSets[$i % count($measureSets)] as $m) {
+        $cm->execute([$id, $m]);
+    }
+}
+
+// ---------- Scouting notes ----------
+$noteText = [
+    'Strength' => ['Elite at creating separation off the dribble.', 'Consistently wins the rebounding battle on both ends.', 'Reads help defense early and finds the open shooter.'],
+    'Weakness' => ['Struggles to finish through contact at the rim.', 'Turnover-prone when trapped in the pick-and-roll.', 'Gets lost off the ball on defense.'],
+    'Trend'    => ['Usage and scoring are up over the last two weeks.', 'Three-point volume climbing; shot selection improving.', 'Minutes trending down as the rotation tightens.'],
+    'Injury'   => ['Listed day-to-day; monitor before setting lineups.', 'Returned from a minutes restriction and looks healthy.', 'Played through a sore ankle and lost some burst.'],
+    'Matchup'  => ['Thrives against switching defenses.', 'Has trouble with long, physical defenders.', 'Feasts against drop coverage.'],
+    'Fantasy'  => ['Strong buy-low candidate this week.', 'Sell high while the shooting is hot.', 'Safe weekly floor in points leagues.'],
+    'Other'    => ['Worth watching in clutch minutes.', 'Leadership and communication stand out on film.', 'Role could grow after the trade deadline.'],
+];
+$n = $pdo->prepare('INSERT INTO scouting_notes (user_id, player_id, team_id, title, category, rating, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+$teamList = array_values($teamIds);
+for ($i = 0; $i < 26; $i++) {
+    $cat = NOTE_CATEGORIES[$i % count(NOTE_CATEGORIES)];
+    $body = $noteText[$cat][mt_rand(0, 2)] . ' ' . $noteText[$cat][mt_rand(0, 2)];
+    $created = ago(30);
+    if ($i % 4 === 3) {
+        $tid = (int) $teamList[array_rand($teamList)];
+        $n->execute([$activeUsers[$i % count($activeUsers)], null, $tid, "$cat: team outlook", $cat, mt_rand(1, 5), $body, $created, $created]);
+    } else {
+        $p = $good[mt_rand(0, 120)];
+        $n->execute([$activeUsers[$i % count($activeUsers)], $p['player_id'], null, "$cat: {$p['name']}", $cat, mt_rand(1, 5), $body, $created, $created]);
+    }
+}
+
+// ---------- Report definitions ----------
+$reportDefs = [
+    ['League Scoring Leaders', 'league', null, 'ppg', ['ppg', 'fg_pct', 'minutes', 'games_played'], 10],
+    ['Top Rebounders', 'league', null, 'rpg', ['rpg', 'bpg', 'minutes'], 15],
+    ['Assist Leaders', 'league', null, 'apg', ['apg', 'tov', 'ppg'], 15],
+    ['Centers by Blocks', 'position', 'C', 'bpg', ['bpg', 'rpg', 'fg_pct'], 15],
+    ['Guards by Steals', 'position', 'G', 'spg', ['spg', 'apg', 'ppg'], 20],
+    ['Forwards Scoring', 'position', 'F', 'ppg', ['ppg', 'rpg', 'fg3_pct'], 20],
+    ['Best Free Throw Shooters', 'league', null, 'ft_pct', ['ft_pct', 'ppg', 'games_played'], 20],
+    ['Three-Point Snipers', 'league', null, 'fg3_pct', ['fg3_pct', 'ppg', 'minutes'], 20],
+    ['Lakers Roster', 'team', 'LAL', 'ppg', ['ppg', 'rpg', 'apg', 'minutes'], 25],
+    ['Celtics Roster', 'team', 'BOS', 'ppg', ['ppg', 'rpg', 'apg', 'fg_pct'], 25],
+    ['Thunder Depth Chart', 'team', 'OKC', 'minutes', ['minutes', 'ppg', 'rpg', 'apg'], 25],
+    ['Spurs Efficiency', 'team', 'SAS', 'fg_pct', ['fg_pct', 'fg3_pct', 'ft_pct'], 25],
+    ['Nuggets Playmaking', 'team', 'DEN', 'apg', ['apg', 'tov', 'ppg'], 25],
+    ['Low Turnover Guards', 'position', 'G', 'tov', ['tov', 'apg', 'minutes'], 15],
+    ['Ironmen (Games Played)', 'league', null, 'games_played', ['games_played', 'minutes', 'ppg'], 25],
+    ['Knicks Scoring', 'team', 'NYK', 'ppg', ['ppg', 'fg_pct', 'fg3_pct'], 25],
+    ['Rockets Rebounding', 'team', 'HOU', 'rpg', ['rpg', 'bpg', 'minutes'], 25],
+    ['Stocks Leaders (Steals)', 'league', null, 'spg', ['spg', 'bpg', 'minutes'], 15],
+    ['Warriors Shooting', 'team', 'GSW', 'fg3_pct', ['fg3_pct', 'ppg', 'minutes'], 25],
+    ['Forwards Rebounding', 'position', 'F', 'rpg', ['rpg', 'ppg', 'bpg'], 20],
+];
+$r = $pdo->prepare('INSERT INTO reports (user_id, season_id, name, scope_type, scope_value, sort_measure, sort_dir, min_games, row_limit, created_at, updated_at)
+                    VALUES (?, 3, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+$rc = $pdo->prepare('INSERT INTO report_columns (report_id, measure_code, sort_order) VALUES (?, ?, ?)');
+foreach ($reportDefs as $i => [$name, $scope, $value, $sort, $cols, $limit]) {
+    $created = ago(30);
+    $scopeValue = $scope === 'team' ? (string) $teamIds[$value] : $value;
+    $r->execute([$activeUsers[($i * 5) % count($activeUsers)], $name, $scope, $scopeValue, $sort, $sort === 'tov' ? 'asc' : 'desc',
+        in_array($sort, ['fg_pct', 'fg3_pct', 'ft_pct'], true) ? 10 : 5, $limit, $created, $created]);
+    $id = (int) $pdo->lastInsertId();
+    foreach ($cols as $k => $m) {
+        $rc->execute([$id, $m, $k]);
+    }
+}
+// One watchlist-scoped report, pointing at the first user's first watchlist.
+$wlId = (int) $pdo->query('SELECT watchlist_id FROM watchlists WHERE user_id = ' . $activeUsers[0] . ' ORDER BY watchlist_id LIMIT 1')->fetchColumn();
+$r->execute([$activeUsers[0], 'My Fantasy Keepers Report', 'watchlist', (string) $wlId, 'ppg', 'desc', 0, 25, ago(20), ago(5)]);
+$id = (int) $pdo->lastInsertId();
+foreach (['ppg', 'rpg', 'apg', 'spg', 'bpg'] as $k => $m) {
+    $rc->execute([$id, $m, $k]);
+}
+
+// ---------- Starting Five Challenge rounds (played by the simulated player) ----------
+$pdo->commit(); // the game helpers manage their own transactions
+$diffs = array_keys(GAME_DIFFICULTY);
+for ($i = 0; $i < 30; $i++) {
+    $roundId = start_round($activeUsers[$i % count($activeUsers)], $diffs[$i % 3]);
+    simulate_round($roundId);
+    $when = ago(25);
+    $pdo->prepare('UPDATE game_rounds SET created_at = ?, completed_at = ? WHERE round_id = ?')->execute([$when, $when, $roundId]);
+}
+$pdo->beginTransaction();
+
+$pdo->commit();
+
+foreach ($pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")->fetchAll(PDO::FETCH_COLUMN) as $t) {
+    printf("%-22s %5d rows\n", $t, $pdo->query("SELECT COUNT(*) FROM $t")->fetchColumn());
+}
+echo "\nTest logins: bsmith / mysecret (admin), pjones / acrobat (user)\n";
+echo "Demo logins: admin / AdminPass123 (admin), hoopsfan23 / Password123 (user)\n";
