@@ -37,7 +37,6 @@ page_header($c['title']);
                     $isLeader = $p[$m] !== null && (float) $p[$m] === (float) $best && count($values) > 1; ?>
                     <td<?= $isLeader ? ' class="leader"' : '' ?>>
                         <span class="value"><?= fmt_measure($m, $p[$m]) ?></span>
-                        <?php if ($isLeader): ?><span class="leader-badge">★ Leader</span><?php endif; ?>
                         <?php if ($p[$m] !== null && $max > 0): ?>
                             <div class="bar"><span style="width: <?= round((float) $p[$m] / $max * 100) ?>%"></span></div>
                         <?php endif; ?>
@@ -47,6 +46,6 @@ page_header($c['title']);
         <?php endforeach; ?>
         </tbody>
     </table>
-    <p class="muted small">The leader in each row is marked ★ Leader (lowest wins for turnovers). Missing stats show as Unavailable, not zero.</p>
+    <p class="muted small">The leader in each row is highlighted in green (lowest wins for turnovers). Missing stats show as Unavailable, not zero.</p>
 </div>
 <?php page_footer(); ?>
