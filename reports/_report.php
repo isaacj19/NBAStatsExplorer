@@ -4,7 +4,6 @@
 const REPORT_SCOPES = ['league' => 'Whole league', 'team' => 'One team', 'position' => 'One position', 'watchlist' => 'One of my watchlists'];
 const REPORT_POSITIONS = ['G' => 'Guards', 'F' => 'Forwards', 'C' => 'Centers'];
 const REPORT_LIMITS = [10, 25, 50, 100];
-const REPORT_MAX_COLUMNS = 8;
 
 function owned_report(?int $id): array
 {
@@ -118,8 +117,6 @@ function report_from_post(): array
         $errors['columns'] = 'Choose at least one column.';
     } elseif (is_array($raw) && count($raw) !== count($v['columns'])) {
         $errors['columns'] = 'Choose columns from the list only.';
-    } elseif (count($v['columns']) > REPORT_MAX_COLUMNS) {
-        $errors['columns'] = 'Choose at most ' . REPORT_MAX_COLUMNS . ' columns.';
     }
     if (!in_array($v['sort_measure'], measure_codes(), true)) {
         $errors['sort_measure'] = 'Choose a stat to sort by.';
@@ -288,7 +285,7 @@ function render_report_form(string $action, array $v, array $errors, string $sub
         </div>
 
         <fieldset>
-            <legend>Columns * <span class="muted small">(1 to <?= REPORT_MAX_COLUMNS ?>)</span></legend>
+            <legend>Columns * <span class="muted small">(at least one; tick them all for a full stat sheet)</span></legend>
             <div class="check-grid">
                 <?php foreach (MEASURES as $code => $m): ?>
                     <label><input type="checkbox" name="columns[]" value="<?= e($code) ?>"<?= in_array($code, $v['columns'], true) ? ' checked' : '' ?>> <?= e($m['label']) ?></label>
