@@ -41,7 +41,7 @@ page_header('Home');
             <a href="<?= e(url('user/login.php')) ?>" class="btn btn-primary">Sign In to Get Started</a>
             <a href="<?= e(url('user/register.php')) ?>" class="btn btn-secondary">Create an Account</a>
         <?php else: ?>
-            <a href="<?= e(url('game/index.php')) ?>" class="btn btn-danger">Play the Starting Five Challenge</a>
+            <a href="<?= e(url('game/index.php')) ?>" class="btn btn-primary">Play the Starting Five Challenge</a>
             <a href="<?= e(url('players/index.php')) ?>" class="btn btn-secondary">Search Players</a>
         <?php endif; ?>
     </div>
