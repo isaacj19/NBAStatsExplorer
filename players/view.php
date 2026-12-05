@@ -9,7 +9,7 @@ if (!$playerId) {
 $season = current_season();
 
 $st = db()->prepare(
-    'SELECT p.*, t.name AS team_name, t.abbreviation, s.games_played, s.minutes, s.ppg, s.rpg, s.apg, s.spg, s.bpg, s.tov, s.fg_pct, s.fg3_pct, s.ft_pct
+    'SELECT p.*, t.name AS team_name, t.abbreviation, s.games_played, s.minutes, s.ppg, s.rpg, s.apg, s.spg, s.bpg, s.tov, s.fg_pct, s.fg3_pct, s.ft_pct, s.plus_minus
      FROM players p
      LEFT JOIN teams t ON t.team_id = p.team_id
      LEFT JOIN player_stats s ON s.player_id = p.player_id AND s.season_id = ?

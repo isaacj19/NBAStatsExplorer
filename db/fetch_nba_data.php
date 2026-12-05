@@ -35,6 +35,10 @@ if (!is_dir($out) && !mkdir($out, 0777, true)) {
 /** Get one stats.nba.com endpoint and return its first result table as associative rows. */
 function nba_get(string $url): array
 {
+    if (stripos($url, 'https://') === 0 && !extension_loaded('openssl')) {
+        exit("PHP's openssl extension is not enabled, so it cannot make https requests.\n"
+            . "Enable it in php.ini (remove the ; before extension=openssl and extension_dir = \"ext\"), then try again.\n");
+    }
     // NBA.com only answers requests that look like they came from a browser on nba.com.
     $context = stream_context_create(['http' => [
         'method'        => 'GET',
@@ -43,14 +47,24 @@ function nba_get(string $url): array
         'header'        => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36\r\n"
             . "Referer: https://www.nba.com/\r\n"
             . "Origin: https://www.nba.com\r\n"
-            . "Accept: application/json\r\n",
+            . "Accept: application/json, text/plain, */*\r\n"
+            . "Accept-Language: en-US,en;q=0.9\r\n"
+            . "x-nba-stats-origin: stats\r\n"
+            . "x-nba-stats-token: true\r\n"
+            . "Connection: close\r\n",
     ]]);
     echo "  GET " . strtok($url, '?') . " ... ";
+    $started = microtime(true);
     $body = @file_get_contents($url, false, $context);
     if ($body === false) {
-        exit("\nCould not reach stats.nba.com (timed out or blocked). Are you running this from Codespaces or another cloud server?\n");
+        $err = error_get_last()['message'] ?? 'no error message';
+        exit(sprintf("\nCould not reach stats.nba.com after %.0f seconds.\nPHP said: %s\n"
+            . "If it waited about 60 seconds, NBA.com is ignoring this network (cloud servers and some campus networks are blocked).\n",
+            microtime(true) - $started, $err));
     }
-    $status = isset($http_response_header[0]) ? $http_response_header[0] : '';
+    // PHP 8.4+ replaces $http_response_header with http_get_last_response_headers()
+    $responseHeaders = function_exists('http_get_last_response_headers') ? (http_get_last_response_headers() ?? []) : ($http_response_header ?? []);
+    $status = $responseHeaders[0] ?? '';
     if (strpos($status, '200') === false) {
         exit("\nstats.nba.com answered: $status\n");
     }
@@ -107,6 +121,11 @@ $stats = nba_get($base . '/stats/leaguedashplayerstats'
     . '&PORound=0&PlayerExperience=&PlayerPosition=&SeasonSegment=&ShotClockRange='
     . '&StarterBench=&TeamID=0&TwoWay=0&VsConference=&VsDivision=');
 require_fields($stats, ['PLAYER_ID', 'GP', 'MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TOV', 'FG_PCT', 'FG3_PCT', 'FT_PCT'], 'stats');
+// Plus/minus is optional: if NBA.com stops sending it, the column is left blank instead of failing.
+$hasPlusMinus = $stats && array_key_exists('PLUS_MINUS', $stats[0]);
+if (!$hasPlusMinus) {
+    echo "  Warning: NBA.com did not send PLUS_MINUS; the plus_minus column will be blank.\n";
+}
 
 // 3. Standings (wins and losses)
 $standings = nba_get($base . '/stats/leaguestandingsv3?LeagueID=00&SeasonType=Regular+Season&Season=' . $season);
@@ -136,7 +155,7 @@ foreach ($players as $p) {
 $statRows = [];
 foreach ($stats as $s) {
     $statRows[] = [$s['PLAYER_ID'], $s['GP'], $s['MIN'], $s['PTS'], $s['REB'], $s['AST'], $s['STL'], $s['BLK'], $s['TOV'],
-        $s['FG_PCT'], $s['FG3_PCT'], $s['FT_PCT']];
+        $s['FG_PCT'], $s['FG3_PCT'], $s['FT_PCT'], $hasPlusMinus ? $s['PLUS_MINUS'] : ''];
 }
 
 // team_stats_<season>.csv: same columns as db/data/team_stats_2026-27.csv (abbreviation, wins, losses)
@@ -153,7 +172,7 @@ usort($standingRows, fn($a, $b) => [$b[1], $a[2]] <=> [$a[1], $b[2]]); // best r
 write_csv("$out/players.csv", ['player_id', 'first_name', 'last_name', 'team_id', 'jersey_number', 'position', 'height', 'weight',
     'college', 'country', 'draft_year', 'draft_round', 'draft_number'], $playerRows);
 write_csv("$out/player_stats_$season.csv", ['player_id', 'games_played', 'minutes', 'ppg', 'rpg', 'apg', 'spg', 'bpg', 'tov',
-    'fg_pct', 'fg3_pct', 'ft_pct'], $statRows);
+    'fg_pct', 'fg3_pct', 'ft_pct', 'plus_minus'], $statRows);
 write_csv("$out/team_stats_$season.csv", ['abbreviation', 'wins', 'losses'], $standingRows);
 
 echo "\nDone. Put these files in db/data (if they are not there already), then run:  php db/import.php\n";

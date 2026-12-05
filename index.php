@@ -5,18 +5,19 @@ $season = current_season();
 
 // League leaders for the current season (players JOIN player_stats JOIN teams).
 $leaders = [];
-foreach (['ppg', 'rpg', 'apg'] as $m) {
+foreach (['ppg', 'rpg', 'apg', 'plus_minus'] as $m) {
     $st = db()->prepare(
         "SELECT p.player_id, p.first_name || ' ' || p.last_name AS name, t.abbreviation, s.$m AS value
          FROM player_stats s
          JOIN players p ON p.player_id = s.player_id
          LEFT JOIN teams t ON t.team_id = p.team_id
-         WHERE s.season_id = ? AND s.games_played >= 5
+         WHERE s.season_id = ? AND s.games_played >= 5 AND s.$m IS NOT NULL
          ORDER BY s.$m DESC LIMIT 5"
     );
     $st->execute([$season['season_id']]);
     $leaders[$m] = $st->fetchAll();
 }
+$leaders = array_filter($leaders); // e.g. no +/- card until +/- data has been imported
 
 $mine = null;
 if (is_logged_in()) {

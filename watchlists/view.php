@@ -9,7 +9,7 @@ $season = current_season();
 
 $st = db()->prepare(
     "SELECT p.player_id, p.first_name || ' ' || p.last_name AS name, p.position, t.team_id, t.abbreviation,
-            s.games_played, s.ppg, s.rpg, s.apg, s.spg, s.bpg, s.fg_pct
+            s.games_played, s.ppg, s.rpg, s.apg, s.spg, s.bpg, s.fg_pct, s.plus_minus
      FROM watchlist_players wp
      JOIN players p ON p.player_id = wp.player_id
      LEFT JOIN teams t ON t.team_id = p.team_id
@@ -19,7 +19,7 @@ $st = db()->prepare(
 );
 $st->execute([$season['season_id'], $w['watchlist_id']]);
 $players = $st->fetchAll();
-$cols = ['games_played', 'ppg', 'rpg', 'apg', 'spg', 'bpg', 'fg_pct'];
+$cols = ['games_played', 'ppg', 'rpg', 'apg', 'spg', 'bpg', 'fg_pct', 'plus_minus'];
 
 page_header($w['name']);
 ?>

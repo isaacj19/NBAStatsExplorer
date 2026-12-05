@@ -164,3 +164,10 @@ function fmt_date(?string $dt): string
     $t = strtotime($dt . ' UTC');
     return $t ? date('M j, Y g:i A', $t) : $dt;
 }
+
+/** 1 → 1st, 2 → 2nd, 11 → 11th, 23 → 23rd */
+function ordinal(int $n): string
+{
+    $suffix = ($n % 100 >= 11 && $n % 100 <= 13) ? 'th' : (['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th');
+    return $n . $suffix;
+}

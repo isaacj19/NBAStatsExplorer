@@ -199,3 +199,21 @@ td.leader .bar > span { background: #16a34a; }
 /* Reports: highlight the column the report is sorted by */
 table.data th.sorted { background: #dbeafe; color: var(--nba-blue); }
 table.data td.sorted { background: #f0f7ff; font-weight: 700; }
+
+/* Team analysis report */
+.report-controls { margin-top: 1rem; align-items: flex-end; gap: 1rem; }
+.report-controls label { margin-top: 0; font-size: 0.85rem; }
+.report-controls select, .report-controls input { width: auto; display: block; }
+table.data td.share { min-width: 100px; }
+
+/* Starting Five Challenge */
+.slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.75rem; }
+@media (max-width: 800px) { .slots { grid-template-columns: repeat(2, 1fr); } }
+.slot { background: #fff; border: 2px solid var(--nba-blue); border-radius: 8px; padding: 0.75rem; min-height: 96px; }
+.slot.open { border: 2px dashed #cbd5e1; background: #f8fafc; }
+.slot-label { font-weight: 800; color: var(--nba-red); font-size: 1.1rem; }
+.slot-name { font-weight: 700; margin: 0.15rem 0; }
+.dealt { margin-top: 0.75rem; }
+.dealt-team { display: inline-block; margin-right: 0.6rem; }
+.dealt-team.now { color: var(--nba-blue); font-weight: 700; }
+.result-banner { font-size: 1.1rem; }

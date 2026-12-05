@@ -52,37 +52,4 @@ document.addEventListener('DOMContentLoaded', function () {
         select.addEventListener('change', apply);
         apply();
     });
-
-    // Starting Five Challenge: live running totals while picking five players.
-    var game = document.getElementById('game-board');
-    if (game) {
-        var boxes = game.querySelectorAll('input[name="players[]"]');
-        var submit = game.querySelector('button[type="submit"]');
-        var counter = document.getElementById('pick-count');
-        function recalc() {
-            var totals = { ppg: 0, rpg: 0, apg: 0 };
-            var count = 0;
-            boxes.forEach(function (box) {
-                var row = box.closest('tr');
-                if (box.checked) {
-                    count++;
-                    ['ppg', 'rpg', 'apg'].forEach(function (k) { totals[k] += parseFloat(box.dataset[k] || 0); });
-                    row.classList.add('picked');
-                } else {
-                    row.classList.remove('picked');
-                }
-            });
-            boxes.forEach(function (box) { box.disabled = !box.checked && count >= 5; });
-            ['ppg', 'rpg', 'apg'].forEach(function (k) {
-                var cell = document.getElementById('total-' + k);
-                var target = parseFloat(cell.dataset.target);
-                cell.textContent = totals[k].toFixed(1);
-                cell.className = totals[k] >= target ? 'hit' : 'miss';
-            });
-            counter.textContent = count + ' of 5 picked';
-            submit.disabled = count !== 5;
-        }
-        game.addEventListener('change', recalc);
-        recalc();
-    }
 });

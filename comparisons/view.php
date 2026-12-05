@@ -37,7 +37,7 @@ page_header($c['title']);
                     $isLeader = $p[$m] !== null && (float) $p[$m] === (float) $best && count($values) > 1; ?>
                     <td<?= $isLeader ? ' class="leader"' : '' ?>>
                         <span class="value"><?= fmt_measure($m, $p[$m]) ?></span>
-                        <?php if ($p[$m] !== null && $max > 0): ?>
+                        <?php if ($p[$m] !== null && $max > 0 && MEASURES[$m]['type'] !== 'signed'): ?>
                             <div class="bar"><span style="width: <?= round((float) $p[$m] / $max * 100) ?>%"></span></div>
                         <?php endif; ?>
                     </td>

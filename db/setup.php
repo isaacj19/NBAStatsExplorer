@@ -173,36 +173,16 @@ foreach (['ppg', 'rpg', 'apg', 'spg', 'bpg'] as $k => $m) {
     $rc->execute([$id, $m, $k]);
 }
 
-// ---------- Starting Five Challenge rounds (played by simulated users) ----------
+// ---------- Starting Five Challenge rounds (played by the simulated player) ----------
+$pdo->commit(); // the game helpers manage their own transactions
 $diffs = array_keys(GAME_DIFFICULTY);
-$upd = $pdo->prepare('UPDATE game_rounds SET total_ppg = ?, total_rpg = ?, total_apg = ?, attempts = ?, status = ?, created_at = ?, completed_at = ? WHERE round_id = ?');
-$rp = $pdo->prepare('INSERT INTO round_players (round_id, player_id) VALUES (?, ?)');
 for ($i = 0; $i < 30; $i++) {
     $roundId = start_round($activeUsers[$i % count($activeUsers)], $diffs[$i % 3]);
-    $round = $pdo->query("SELECT * FROM game_rounds WHERE round_id = $roundId")->fetch();
-    $roster = game_roster((int) $round['team_id'], (int) $round['season_id']);
-    // The simulated player tries the top scorers first, then a random valid lineup.
-    $best = null;
-    $attempts = 0;
-    $tries = [array_slice($roster, 0, 5)];
-    for ($k = 0; $k < 2; $k++) {
-        shuffle($roster);
-        $tries[] = array_slice($roster, 0, 5);
-    }
-    foreach ($tries as $lineup) {
-        $attempts++;
-        $best = $lineup;
-        if (evaluate_lineup($round, $lineup)['won']) {
-            break;
-        }
-    }
-    $res = evaluate_lineup($round, $best);
-    $created = ago(25);
-    $upd->execute([$res['totals']['ppg'], $res['totals']['rpg'], $res['totals']['apg'], $attempts, $res['won'] ? 'won' : 'lost', $created, $created, $roundId]);
-    foreach ($best as $p) {
-        $rp->execute([$roundId, $p['player_id']]);
-    }
+    simulate_round($roundId);
+    $when = ago(25);
+    $pdo->prepare('UPDATE game_rounds SET created_at = ?, completed_at = ? WHERE round_id = ?')->execute([$when, $when, $roundId]);
 }
+$pdo->beginTransaction();
 
 $pdo->commit();
 

@@ -13,6 +13,7 @@ const MEASURES = [
     'fg_pct'       => ['label' => 'Field Goal %',         'short' => 'FG%', 'type' => 'pct'],
     'fg3_pct'      => ['label' => '3-Point %',            'short' => '3P%', 'type' => 'pct'],
     'ft_pct'       => ['label' => 'Free Throw %',         'short' => 'FT%', 'type' => 'pct'],
+    'plus_minus'   => ['label' => 'Plus/Minus Per Game',  'short' => '+/-', 'type' => 'signed'],
     'games_played' => ['label' => 'Games Played',         'short' => 'GP',  'type' => 'int'],
 ];
 
@@ -34,6 +35,8 @@ function fmt_measure(string $code, $value): string
             return e(number_format((float) $value * 100, 1) . '%');
         case 'int':
             return e((string) (int) $value);
+        case 'signed':
+            return e(sprintf('%+.1f', (float) $value));
         default:
             return e(number_format((float) $value, 1));
     }
@@ -45,9 +48,14 @@ function fmt_measure_plain(string $code, $value): string
     if ($value === null || $value === '') {
         return '';
     }
-    return (MEASURES[$code]['type'] ?? '') === 'pct'
-        ? number_format((float) $value * 100, 1)
-        : (string) $value;
+    switch (MEASURES[$code]['type'] ?? '') {
+        case 'pct':
+            return number_format((float) $value * 100, 1);
+        case 'signed':
+            return sprintf('%+.1f', (float) $value);
+        default:
+            return (string) $value;
+    }
 }
 
 function all_seasons(): array

@@ -10,6 +10,7 @@
 //   teams.csv                    required
 //   players.csv                  required
 //   player_stats_<season>.csv    optional, one per season label, e.g. player_stats_2026-27.csv
+//                                (the plus_minus column is optional; older files without it load with blanks)
 //   team_stats_<season>.csv      optional, one per season label, e.g. team_stats_2026-27.csv
 //
 // Rules:
@@ -84,6 +85,10 @@ function import_ensure_schema(PDO $pdo): void
     $cols = array_column($pdo->query('PRAGMA table_info(teams)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('is_active', $cols, true)) {
         $pdo->exec('ALTER TABLE teams ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+    }
+    $cols = array_column($pdo->query('PRAGMA table_info(player_stats)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('plus_minus', $cols, true)) {
+        $pdo->exec('ALTER TABLE player_stats ADD COLUMN plus_minus REAL');
     }
 }
 
@@ -170,8 +175,8 @@ function run_import(PDO $pdo, string $label = 'Imported NBA data from db/data CS
 
         // ---- Player stats: replace each season that has a file ----
         $st = $pdo->prepare(
-            'INSERT INTO player_stats (player_id, season_id, games_played, minutes, ppg, rpg, apg, spg, bpg, tov, fg_pct, fg3_pct, ft_pct)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO player_stats (player_id, season_id, games_played, minutes, ppg, rpg, apg, spg, bpg, tov, fg_pct, fg3_pct, ft_pct, plus_minus)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         foreach ($statFiles as $season => $file) {
             if (!isset($seasonIds[$season])) {
@@ -185,7 +190,7 @@ function run_import(PDO $pdo, string $label = 'Imported NBA data from db/data CS
                     continue;
                 }
                 $st->execute([$r['player_id'], $seasonIds[$season], $r['games_played'], $r['minutes'], $r['ppg'], $r['rpg'], $r['apg'],
-                    $r['spg'], $r['bpg'], $r['tov'], $r['fg_pct'], $r['fg3_pct'], $r['ft_pct']]);
+                    $r['spg'], $r['bpg'], $r['tov'], $r['fg_pct'], $r['fg3_pct'], $r['ft_pct'], $r['plus_minus'] ?? null]);
                 $sum['player_stats']++;
             }
         }

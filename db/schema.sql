@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS player_stats (
     fg_pct       REAL,
     fg3_pct      REAL,
     ft_pct       REAL,
+    plus_minus   REAL,                        -- per game; blank until imported
     UNIQUE (player_id, season_id)
 );
 
@@ -159,10 +160,11 @@ CREATE TABLE IF NOT EXISTS report_columns (
 );
 
 -- Interactive use case: Starting Five Challenge
+-- A round deals 5 random teams (repeats allowed), revealed one per pick. From each team the user
+-- picks one player and places him in an open slot (G1, G2, F1, F2, C). Hit all three targets to win.
 CREATE TABLE IF NOT EXISTS game_rounds (
     round_id     INTEGER PRIMARY KEY,
     user_id      INTEGER NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
-    team_id      INTEGER NOT NULL REFERENCES teams (team_id),
     season_id    INTEGER NOT NULL REFERENCES seasons (season_id),
     difficulty   TEXT NOT NULL CHECK (difficulty IN ('easy', 'medium', 'hard')),
     target_ppg   REAL NOT NULL,
@@ -171,13 +173,18 @@ CREATE TABLE IF NOT EXISTS game_rounds (
     total_ppg    REAL,
     total_rpg    REAL,
     total_apg    REAL,
-    attempts     INTEGER NOT NULL DEFAULT 0,
     status       TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'won', 'lost')),
     created_at   TEXT NOT NULL DEFAULT (datetime('now')),
     completed_at TEXT
 );
-CREATE TABLE IF NOT EXISTS round_players (
+CREATE TABLE IF NOT EXISTS round_picks (
     round_id  INTEGER NOT NULL REFERENCES game_rounds (round_id) ON DELETE CASCADE,
-    player_id INTEGER NOT NULL REFERENCES players (player_id),
-    PRIMARY KEY (round_id, player_id)
+    pick_no   INTEGER NOT NULL CHECK (pick_no BETWEEN 1 AND 5),
+    team_id   INTEGER NOT NULL REFERENCES teams (team_id),   -- the team dealt for this pick
+    player_id INTEGER REFERENCES players (player_id),        -- filled in when the user picks
+    slot      TEXT CHECK (slot IN ('G1', 'G2', 'F1', 'F2', 'C')),
+    picked_at TEXT,
+    PRIMARY KEY (round_id, pick_no),
+    UNIQUE (round_id, slot),
+    UNIQUE (round_id, player_id)
 );
