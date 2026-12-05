@@ -41,6 +41,7 @@ The other demo users also use `Password123`. `clutch_kay` is deactivated and can
 
 ## Features
 
+- **Seasons**: Only current season 26-27 is supported with data. Season implemented in database and site to allow for expansion in the future if wanted.
 - **Players and Teams**: search and filter players, view a player's stats, view standings and team pages. Visitors can use these without logging in.
 - **Watchlists**: create, view, edit and delete lists of players.
 - **Comparisons**: compare 2 or more players across chosen stats for a season.
