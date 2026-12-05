@@ -189,3 +189,11 @@ tr.picked td { background: #eff6ff !important; }
 .headshot { width: 260px; max-width: 100%; border-radius: 8px; background: #f1f5f9; }
 .profile { display: grid; grid-template-columns: 280px 1fr; gap: 1.5rem; }
 @media (max-width: 700px) { .profile { grid-template-columns: 1fr; } }
+
+/* Comparison table: make each row's leader easy to spot */
+table.data td.leader { background: #ecfdf5; box-shadow: inset 4px 0 0 #16a34a; }
+table.data tr:hover td.leader { background: #d1fae5; }
+td.leader .value { font-weight: 700; color: #15803d; font-size: 1.1rem; }
+td.leader .bar > span { background: #16a34a; }
+.leader-badge { display: inline-block; margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 999px;
+  background: #16a34a; color: #fff; font-size: 0.7rem; font-weight: 700; vertical-align: middle; }
