@@ -1,0 +1,2 @@
+# Blocks direct downloads from this folder when the site runs on Apache (e.g. XAMPP).
+Require all denied
