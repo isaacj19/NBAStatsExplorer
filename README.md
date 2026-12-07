@@ -26,7 +26,7 @@ NBA Stats Explorer is a PHP and SQLite website for looking up NBA player and tea
 
 4. Open http://localhost:8000 in the browser. In Codespaces, open the forwarded port 8000.
 
-`router.php` blocks anyone from downloading the files in the `db/` folder (the database, schema and CSV files). Always start the site with it. If the site runs on Apache (XAMPP), `db/.htaccess` does the same job.
+`router.php` blocks anyone from downloading the database, schema and CSV files in `db/`, and from opening the internal folders (`helper/`, `security/`, `includes/`), hidden files such as `.git`, and the shared `_*.php` files. It also catches tricks like `/x/../db/nba.db`. Always start the site with it. If the site runs on Apache (XAMPP), `db/.htaccess` blocks the `db/` folder.
 
 ## Test accounts
 
